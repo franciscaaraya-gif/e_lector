@@ -63,12 +63,12 @@ export function AdminLoginForm() {
       // Usar browserLocalPersistence para que el admin no pierda sesión al refrescar
       await setPersistence(auth, browserLocalPersistence);
       const cred = await signInWithEmailAndPassword(auth, values.email, values.password);
-      // Si aún no existe el perfil de administrador (primer ingreso con correo y contraseña), se crea
+      // Perfil mínimo para poder ser colaborador; la sala propia solo se habilita desde authorizedAdmins
       if (firestore && cred.user.email) {
         const adminRef = doc(firestore, 'admins', cred.user.uid);
         const adminSnap = await getDoc(adminRef);
         if (!adminSnap.exists()) {
-          await setDoc(adminRef, { id: cred.user.uid, email: cred.user.email.toLowerCase(), isBombero: true });
+          await setDoc(adminRef, { id: cred.user.uid, email: cred.user.email.toLowerCase(), isBombero: false });
         }
       }
     } catch (error: any) {
@@ -118,24 +118,20 @@ export function AdminLoginForm() {
       const authQuery = query(collection(firestore, "authorizedAdmins"), where("email", "==", userEmail));
       const authQuerySnapshot = await getDocs(authQuery);
 
-      if (authQuerySnapshot.empty) {
-        await signOut(auth);
-        toast({
-          variant: 'destructive',
-          title: 'Acceso Denegado',
-          description: `El correo "${user.email}" no está autorizado.`
-        });
-      } else {
-          const adminDocRef = doc(firestore, 'admins', user.uid);
-          const adminDocSnap = await getDoc(adminDocRef);
+      // Entra cualquier cuenta de Microsoft. Solo las de la lista de autorizados tienen sala propia
+      // habilitada (isBombero); las demás ven un aviso, y pueden ser colaboradoras de otra sala.
+      const autorizado = !authQuerySnapshot.empty;
+      const adminDocRef = doc(firestore, 'admins', user.uid);
+      const adminDocSnap = await getDoc(adminDocRef);
 
-          if (!adminDocSnap.exists()) {
-              await setDoc(adminDocRef, {
-                  id: user.uid,
-                  email: user.email.toLowerCase(),
-                  isBombero: true,
-              });
-          }
+      if (!adminDocSnap.exists()) {
+          await setDoc(adminDocRef, {
+              id: user.uid,
+              email: userEmail,
+              isBombero: autorizado,
+          });
+      } else if (autorizado && adminDocSnap.data()?.isBombero !== true) {
+          await setDoc(adminDocRef, { isBombero: true }, { merge: true });
       }
     } catch (error: any) {
         let title = 'Error de autenticación';

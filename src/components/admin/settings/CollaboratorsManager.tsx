@@ -36,14 +36,7 @@ export function CollaboratorsManager() {
     const variants = Array.from(new Set([targetEmail, typed]));
 
     try {
-        // 1) Debe estar en la lista de administradores autorizados
-        const authSnap = await getDocs(query(collection(firestore, 'authorizedAdmins'), where('email', 'in', variants)));
-        if (authSnap.empty) {
-            toast({ variant: 'destructive', title: 'Correo no autorizado', description: 'Ese correo no está en la lista de administradores autorizados.' });
-            return;
-        }
-
-        // 2) Debe haber iniciado sesión al menos una vez (ahí se crea su perfil con su UID)
+        // Debe haber iniciado sesión al menos una vez al menos una vez (ahí se crea su perfil con su UID)
         const adminSnap = await getDocs(query(collection(firestore, 'admins'), where('email', 'in', variants)));
         if (adminSnap.empty) {
             toast({ variant: 'destructive', title: 'Aún no ha ingresado', description: 'Esa persona debe iniciar sesión en E-lector al menos una vez para poder añadirla.' });

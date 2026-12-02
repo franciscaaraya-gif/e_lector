@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useUser } from '@/firebase/provider';
 import { SidebarProvider, SidebarInset, SidebarTrigger, Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu } from "@/components/ui/sidebar";
 import { AdminSidebar } from "@/components/layout/AdminSidebar";
-import { SalaProvider } from "@/components/admin/SalaProvider";
+import { SalaProvider, SalaGate } from "@/components/admin/SalaProvider";
 import { ElectorIcon } from "@/components/icons";
 import { SidebarMenuSkeleton } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -138,7 +138,7 @@ export default function AdminLayout({
                 </Link>
             </header>
             <main className="flex-1 p-4 sm:p-6">
-                {children}
+                <SalaGate>{children}</SalaGate>
             </main>
         </SidebarInset>
     </SidebarProvider>
