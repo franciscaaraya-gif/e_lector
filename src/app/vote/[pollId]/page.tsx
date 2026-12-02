@@ -7,7 +7,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { collection, doc, getDoc, getDocs, query, where, writeBatch, limit, Timestamp } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, where, runTransaction, limit, Timestamp } from 'firebase/firestore';
 import { signInAnonymously } from 'firebase/auth';
 
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -25,6 +25,7 @@ import { Form, FormControl, FormField, FormItem, FormMessage } from '@/component
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { cn, exclusiveOptionKind } from '@/lib/utils';
+import { verifyPersonalToken, readStoredLink, isPersonalLinkRequired } from '@/lib/personal-link';
 
 function VotePageClient() {
     const { pollId } = useParams() as { pollId: string };
@@ -32,6 +33,7 @@ function VotePageClient() {
     const router = useRouter();
     const { toast } = useToast();
     const voterId = searchParams.get('voterId');
+    const tokenParam = searchParams.get('t');
 
     const [poll, setPoll] = useState<Poll | null>(null);
     const [voterDocId, setVoterDocId] = useState<string | null>(null);
@@ -71,6 +73,16 @@ function VotePageClient() {
                 const adminId = (lookupSnap.data() as PollLookup).adminId;
                 setAdminId(adminId);
 
+                // Enlace personal: sin él (o con uno ajeno) no se puede votar
+                let t = tokenParam;
+                if (!t) {
+                    const stored = readStoredLink(adminId);
+                    if (stored && stored.voterId === voterId) t = stored.token;
+                }
+                const required = await isPersonalLinkRequired(firestore, adminId);
+                const linkOk = !required || await verifyPersonalToken(firestore, adminId, voterId!, t);
+                if (!linkOk) throw new Error('Necesitas tu enlace personal para votar. Retíralo en la bandeja de entrada o avisa al secretario.');
+
                 const pollSnap = await getDoc(doc(firestore, 'admins', adminId, 'polls', pollId));
                 if (!pollSnap.exists()) throw new Error('Votación no encontrada o inválida.');
                 
@@ -104,7 +116,7 @@ function VotePageClient() {
         };
 
         fetchPollData();
-    }, [firestore, user, isAuthLoading, pollId, voterId]);
+    }, [firestore, user, isAuthLoading, pollId, voterId, tokenParam]);
 
     const formSchema = z.object({
         selectedOptions: poll?.pollType === 'simple'
@@ -145,8 +157,6 @@ function VotePageClient() {
         }
 
         try {
-            const batch = writeBatch(firestore);
-
             // Shuffling: Redondeo de tiempo a bloques de 10 segundos para romper correlación temporal
             const now = Date.now();
             const rounded = Math.floor(now / 10000) * 10000;
@@ -157,19 +167,28 @@ function VotePageClient() {
 
             const votesRef = collection(firestore, 'admins', adminId, 'polls', pollId, 'votes');
             const newVoteRef = doc(votesRef); // ID automático generado por Firebase
-            batch.set(newVoteRef, {
-                pollId: poll.id,
-                adminId: adminId,
-                selectedOptions: Array.isArray(values.selectedOptions) ? values.selectedOptions : [values.selectedOptions],
-                createdAt: createdAt,
+            const voterRef = doc(firestore, 'admins', adminId, 'polls', pollId, 'voters', voterDocId);
+
+            // Transacción: se lee el registro del votante y solo si NO ha votado se
+            // crea el voto y se marca hasVoted. Si dos envíos llegan a la vez (doble toque,
+            // dos pestañas), Firestore reintenta el segundo y este ve hasVoted = true.
+            await runTransaction(firestore, async (tx) => {
+                const voterSnap = await tx.get(voterRef);
+                if (!voterSnap.exists()) throw new Error('No se encontró tu registro en esta votación.');
+                const v = voterSnap.data() as VoterStatus;
+                if (v.hasVoted) throw new Error('Ya has emitido tu voto para esta votación.');
+                if (v.enabled === false) throw new Error('No tienes permitido votar en esta votación.');
+
+                tx.set(newVoteRef, {
+                    pollId: poll.id,
+                    adminId: adminId,
+                    selectedOptions: Array.isArray(values.selectedOptions) ? values.selectedOptions : [values.selectedOptions],
+                    createdAt: createdAt,
+                });
+                tx.update(voterRef, { hasVoted: true });
             });
 
-            const voterRef = doc(firestore, 'admins', adminId, 'polls', pollId, 'voters', voterDocId);
-            batch.update(voterRef, { hasVoted: true });
-            
-            await batch.commit();
-
-            router.push(`/vote/success?voterId=${voterId}&salaId=${adminId}`);
+            router.push(`/vote/success?voterId=${encodeURIComponent(voterId!)}&salaId=${adminId}${tokenParam ? `&t=${tokenParam}` : ''}`);
 
         } catch (err: any) {
             toast({ variant: 'destructive', title: 'Error al emitir el voto', description: err.message });
