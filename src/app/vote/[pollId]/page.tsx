@@ -68,9 +68,13 @@ function VotePageClient() {
             setIsFetchingData(true);
             setError('');
             try {
-                const lookupSnap = await getDoc(doc(firestore, 'poll-lookup', pollId));
-                if (!lookupSnap.exists()) throw new Error('Votación no encontrada o inválida.');
-                const adminId = (lookupSnap.data() as PollLookup).adminId;
+                // Si el enlace trae la sala (viene desde la bandeja), no hace falta buscar en poll-lookup
+                let adminId = searchParams.get('salaId') || '';
+                if (!adminId) {
+                    const lookupSnap = await getDoc(doc(firestore, 'poll-lookup', pollId));
+                    if (!lookupSnap.exists()) throw new Error('Votación no encontrada o inválida.');
+                    adminId = (lookupSnap.data() as PollLookup).adminId;
+                }
                 setAdminId(adminId);
 
                 const pollSnap = await getDoc(doc(firestore, 'admins', adminId, 'polls', pollId));
