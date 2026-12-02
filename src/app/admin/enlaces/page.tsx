@@ -46,8 +46,11 @@ export default function EnlacesPage() {
   const { data: links, isLoading: loadingL } = useCollection<VoterLink>(linksQuery);
 
   const rows = useMemo(() => {
-    const byKey = new Map((links || []).map(l => [l.id, l]));
-    const people = sortPeople((personal || []).filter(p => (p.regGeneral || '').trim() && p.tipo !== 'Martir '));
+    const byKey = new Map<string, VoterLink>((links || []).map((l): [string, VoterLink] => [l.id, l]));
+    const people = sortPeople(
+      (personal || []).filter(p => (p.regGeneral || '').trim() && p.tipo !== 'Martir '),
+      p => ({ nombres: p.nombres, apellidos: p.apellidos })
+    );
     return people.map(p => {
       const key = linkKey(p.regGeneral || '');
       return { p, key, link: byKey.get(key) };
