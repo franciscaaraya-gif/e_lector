@@ -78,7 +78,7 @@ function PollInboxItem({ poll, voterStatus, voterId, salaId, tokenParam, groupPa
                     </Button>
                 ) : (
                     <Button asChild className="w-full shadow-md">
-                        <Link href={`/vote/${poll.id}?voterId=${encodeURIComponent(voterId)}${gate.token ? `&t=${gate.token}` : ''}`}>
+                        <Link href={`/vote/${poll.id}?voterId=${encodeURIComponent(voterId)}&salaId=${encodeURIComponent(salaId)}${gate.token ? `&t=${gate.token}` : ''}`}>
                             Ir a Votar Ahora
                         </Link>
                     </Button>
