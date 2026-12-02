@@ -4,7 +4,8 @@ import { useState, useMemo, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { collection, writeBatch, query, where, doc, getDocs, updateDoc, deleteField } from 'firebase/firestore';
 import { FileUp, Loader2, Users, CreditCard, Check, Eye, EyeOff, Search, X, Keyboard } from 'lucide-react';
-import { useFirestore, useUser, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useSalaUser } from '@/components/admin/SalaProvider';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { ListaCompletaItem } from '@/lib/types';
@@ -34,7 +35,7 @@ const normalizeText = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]
 function RfidIndividual({ personal }: { personal: ListaCompletaItem[] }) {
   const { toast } = useToast();
   const firestore = useFirestore();
-  const { user } = useUser();
+  const { user } = useSalaUser();
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<ListaCompletaItem | null>(null);
   const [scan, setScan] = useState('');
@@ -181,7 +182,7 @@ export function VoluntariosManager() {
   const [showIds, setShowIds] = useState(false);
   const { toast } = useToast();
   const firestore = useFirestore();
-  const { user } = useUser();
+  const { user } = useSalaUser();
 
   const personalQuery = useMemoFirebase(() => {
     if (!firestore || !user) return null;

@@ -5,7 +5,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { collection, addDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
-import { useFirestore, useUser, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useSalaUser } from '@/components/admin/SalaProvider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Loader2, PlusCircle, Trash2, ListChecks } from 'lucide-react';
@@ -35,7 +36,7 @@ const formSchema = z.object({
 
 export function VotacionesTipoManager() {
   const firestore = useFirestore();
-  const { user } = useUser();
+  const { user } = useSalaUser();
   const { toast } = useToast();
 
   const [isAdding, setIsAdding] = useState(false);

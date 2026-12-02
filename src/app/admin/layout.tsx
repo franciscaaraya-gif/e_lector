@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useUser } from '@/firebase/provider';
 import { SidebarProvider, SidebarInset, SidebarTrigger, Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu } from "@/components/ui/sidebar";
 import { AdminSidebar } from "@/components/layout/AdminSidebar";
+import { SalaProvider, SalaGate } from "@/components/admin/SalaProvider";
 import { ElectorIcon } from "@/components/icons";
 import { SidebarMenuSkeleton } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -125,6 +126,7 @@ export default function AdminLayout({
   // 3. Renderizar el layout completo solo para administradores autenticados (no anónimos)
   return (
     // El menú lateral parte cerrado (también en computador); se abre con el botón de hamburguesa.
+    <SalaProvider>
     <SidebarProvider defaultOpen={false}>
         <AdminSidebar />
         <SidebarInset>
@@ -136,9 +138,10 @@ export default function AdminLayout({
                 </Link>
             </header>
             <main className="flex-1 p-4 sm:p-6">
-                {children}
+                <SalaGate>{children}</SalaGate>
             </main>
         </SidebarInset>
     </SidebarProvider>
+    </SalaProvider>
   );
 }

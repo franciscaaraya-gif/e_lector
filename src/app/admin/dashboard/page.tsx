@@ -8,7 +8,8 @@ import { MoreHorizontal, Eye, Trash2, Copy, Pencil, QrCode, Link as LinkIcon, Ex
 import { useState, useEffect } from 'react';
 import Image from 'next/image';
 
-import { useFirestore, useCollection, useUser, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useSalaUser } from '@/components/admin/SalaProvider';
 import { Poll } from '@/lib/types';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -185,7 +186,7 @@ function RoomAccessCard({ adminId }: { adminId: string }) {
 // This component fetches and displays data, but does NOT manage the dialog
 function DashboardContents({ onPollDeleteClick, onPollDuplicateClick, onPollEditClick }: { onPollDeleteClick: (poll: Poll) => void, onPollDuplicateClick: (poll: Poll) => void, onPollEditClick: (poll: Poll) => void }) {
     const firestore = useFirestore();
-    const { user } = useUser();
+    const { user } = useSalaUser();
     
     const pollsQuery = useMemoFirebase(() => {
         if (!firestore || !user) return null;
@@ -313,7 +314,7 @@ function DashboardContents({ onPollDeleteClick, onPollDuplicateClick, onPollEdit
 
 export default function DashboardPage() {
   const firestore = useFirestore();
-  const { user } = useUser();
+  const { user } = useSalaUser();
   const { toast } = useToast();
   const [pollToDelete, setPollToDelete] = useState<Poll | null>(null);
   const [pollToDuplicate, setPollToDuplicate] = useState<Poll | null>(null);

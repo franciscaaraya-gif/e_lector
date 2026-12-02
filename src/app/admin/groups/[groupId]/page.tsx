@@ -22,7 +22,8 @@ import {
   Keyboard
 } from 'lucide-react';
 
-import { useUser, useDoc, useFirestore, useMemoFirebase, useCollection } from '@/firebase';
+import { useDoc, useFirestore, useMemoFirebase, useCollection } from '@/firebase';
+import { useSalaUser } from '@/components/admin/SalaProvider';
 import { VoterGroup, ListaCompletaItem, VoterInfo } from '@/lib/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -62,7 +63,7 @@ type ScanFeedback = { kind: 'ok' | 'dup' | 'unknown'; text: string };
 
 export default function GroupDetailsPage() {
   const { groupId } = useParams() as { groupId: string };
-  const { user, isUserLoading } = useUser();
+  const { user, isUserLoading } = useSalaUser();
   const firestore = useFirestore();
   const { toast } = useToast();
   

@@ -22,7 +22,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
-import { useFirestore, useUser, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useSalaUser } from '@/components/admin/SalaProvider';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { cn, sortPeople, formatFullName } from '@/lib/utils';
@@ -180,7 +181,7 @@ export function CreatePollDialog({ sourcePoll: duplicateOf, editPoll, open: open
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
   const firestore = useFirestore();
-  const { user } = useUser();
+  const { user } = useSalaUser();
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('custom');
   // Al editar o duplicar se conserva el modo «elección de cargo» (sugerencia de nombres) de la votación original
   const [isCargoElection, setIsCargoElection] = useState(!!sourcePoll?.eleccionDeCargo);
