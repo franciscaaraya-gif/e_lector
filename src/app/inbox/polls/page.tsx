@@ -9,7 +9,7 @@ import Link from 'next/link';
 
 import { useAuth, useFirestore, useUser, useCollection, useMemoFirebase } from '@/firebase';
 import { Poll, VoterStatus } from '@/lib/types';
-import { verifyPersonalToken, readStoredLink, isPersonalLinkRequired } from '@/lib/personal-link';
+import { verifyPersonalToken, readStoredLink, isLinkRequiredForGroup } from '@/lib/personal-link';
 
 import { Card, CardHeader, CardTitle, CardDescription, CardFooter, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -19,8 +19,32 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
 // Solo se muestran votaciones ACTIVAS: el padre ya filtra las pendientes y las cerradas.
-function PollInboxItem({ poll, voterStatus, voterId, token }: { poll: Poll, voterStatus: VoterStatus, voterId: string, token: string | null }) {
+// Si el grupo de la votación exige enlace personal, solo se vota con el enlace retirado para ese grupo.
+function PollInboxItem({ poll, voterStatus, voterId, salaId, tokenParam, groupParam }: {
+    poll: Poll, voterStatus: VoterStatus, voterId: string, salaId: string, tokenParam: string | null, groupParam: string | null
+}) {
     const isEnabled = voterStatus.enabled !== false;
+    const firestore = useFirestore();
+    // null = comprobando; 'ok' = puede votar; 'retirar' = falta retirar el enlace de este grupo
+    const [gate, setGate] = useState<null | { state: 'ok' | 'retirar'; token: string | null }>(null);
+
+    useEffect(() => {
+        if (!firestore) return;
+        let cancelled = false;
+        (async () => {
+            const groupId = poll.groupId;
+            const required = await isLinkRequiredForGroup(firestore, salaId, groupId);
+            if (!required || !groupId) { if (!cancelled) setGate({ state: 'ok', token: null }); return; }
+            let token = groupParam === groupId ? tokenParam : null;
+            if (!token) {
+                const stored = readStoredLink(salaId, groupId);
+                if (stored && stored.voterId === voterId) token = stored.token;
+            }
+            const ok = await verifyPersonalToken(firestore, salaId, groupId, voterId, token);
+            if (!cancelled) setGate({ state: ok ? 'ok' : 'retirar', token: ok ? token : null });
+        })().catch(() => { if (!cancelled) setGate({ state: 'retirar', token: null }); });
+        return () => { cancelled = true; };
+    }, [firestore, salaId, poll.groupId, voterId, tokenParam, groupParam]);
 
     return (
         <Card className={cn(
@@ -44,9 +68,17 @@ function PollInboxItem({ poll, voterStatus, voterId, token }: { poll: Poll, vote
                     </div>
                 ) : voterStatus.hasVoted ? (
                     <Button variant="ghost" className="w-full" disabled>Gracias por votar</Button>
+                ) : gate === null ? (
+                    <Button variant="ghost" className="w-full" disabled>Comprobando...</Button>
+                ) : gate.state === 'retirar' ? (
+                    <Button asChild variant="outline" className="w-full shadow-md">
+                        <Link href={`/inbox?salaId=${encodeURIComponent(salaId)}&grupoId=${encodeURIComponent(poll.groupId || '')}&voterId=${encodeURIComponent(voterId)}`}>
+                            <KeyRound className="mr-2 h-4 w-4" /> Retirar mi enlace para votar
+                        </Link>
+                    </Button>
                 ) : (
                     <Button asChild className="w-full shadow-md">
-                        <Link href={`/vote/${poll.id}?voterId=${encodeURIComponent(voterId)}${token ? `&t=${token}` : ''}`}>
+                        <Link href={`/vote/${poll.id}?voterId=${encodeURIComponent(voterId)}${gate.token ? `&t=${gate.token}` : ''}`}>
                             Ir a Votar Ahora
                         </Link>
                     </Button>
@@ -61,10 +93,9 @@ function PollsInboxClient() {
     const router = useRouter();
     const voterId = searchParams.get('voterId');
     const salaId = searchParams.get('salaId');
-    // El código del enlace personal viene en la URL; si falta, se usa el guardado en este teléfono.
-    const [token, setToken] = useState<string | null>(searchParams.get('t'));
-    // null = verificando, true = enlace válido, false = no válido
-    const [linkOk, setLinkOk] = useState<boolean | null>(null);
+    // Enlace personal (si la votación lo exige): código y grupo que vienen en la URL
+    const tokenParam = searchParams.get('t');
+    const groupParam = searchParams.get('g');
 
     const [isAuthenticating, setIsAuthenticating] = useState(false);
     
@@ -78,43 +109,26 @@ function PollsInboxClient() {
         signInAnonymously(auth).finally(() => setIsAuthenticating(false));
     }, [auth, user, isAuthLoading]);
 
-    useEffect(() => {
-        if (!firestore || !user || !voterId || !salaId) return;
-        let cancelled = false;
-        let t = token;
-        if (!t) {
-            const stored = readStoredLink(salaId);
-            if (stored && stored.voterId === voterId) { t = stored.token; setToken(t); }
-        }
-        setLinkOk(null);
-        // Si la sala no exige enlace personal (Configuración), basta el N° de registro.
-        isPersonalLinkRequired(firestore, salaId)
-            .then(required => required ? verifyPersonalToken(firestore, salaId, voterId, t) : true)
-            .then(ok => { if (!cancelled) setLinkOk(ok); })
-            .catch(() => { if (!cancelled) setLinkOk(false); });
-        return () => { cancelled = true; };
-    }, [firestore, user, voterId, salaId, token]);
-
     const votersQuery = useMemoFirebase(() => {
-        if (!firestore || !voterId || !salaId || !user || linkOk !== true) return null;
+        if (!firestore || !voterId || !salaId || !user) return null;
         return query(
             collectionGroup(firestore, 'voters'),
             where('adminId', '==', salaId),
             where('voterId', '==', voterId)
         );
-    }, [firestore, voterId, salaId, user, linkOk]);
+    }, [firestore, voterId, salaId, user]);
 
     const { data: voterDocs, isLoading: isDocsLoading } = useCollection<VoterStatus>(votersQuery);
 
     // Solo las votaciones activas de la sala. Se actualiza sola: cuando el secretario activa
     // o cierra una votación, aparece o desaparece sin recargar.
     const activePollsQuery = useMemoFirebase(() => {
-        if (!firestore || !salaId || !user || linkOk !== true) return null;
+        if (!firestore || !salaId || !user) return null;
         return query(
             collection(firestore, 'admins', salaId, 'polls'),
             where('status', '==', 'active')
         );
-    }, [firestore, salaId, user, linkOk]);
+    }, [firestore, salaId, user]);
 
     const { data: activePolls, isLoading: isPollsLoading } = useCollection<Poll>(activePollsQuery);
 
@@ -130,32 +144,10 @@ function PollsInboxClient() {
         }
     }, [voterId, salaId, router]);
 
-    const isLoading = linkOk === null || (linkOk === true && (isDocsLoading || isPollsLoading)) || isAuthLoading || isAuthenticating;
+    const isLoading = isDocsLoading || isPollsLoading || isAuthLoading || isAuthenticating;
 
     if (isLoading) return <InboxLoading />;
 
-    if (linkOk === false) {
-        return (
-            <div className="w-full space-y-6">
-                <Card className="text-center p-8 border-dashed border-2 bg-destructive/5 border-destructive/20">
-                    <CardContent className="pt-6 space-y-4">
-                        <div className="bg-destructive/10 w-16 h-16 rounded-full flex items-center justify-center mx-auto">
-                            <KeyRound className="h-8 w-8 text-destructive" />
-                        </div>
-                        <CardTitle>Enlace no válido</CardTitle>
-                        <p className="text-sm text-muted-foreground">
-                            Necesitas tu enlace personal para votar. Si aún no lo retiras, hazlo con tu N° de registro.
-                            Si ya lo retiraste y no te funciona, avisa al secretario para que lo libere.
-                        </p>
-                        <Button asChild size="lg" className="w-full font-bold">
-                            <Link href={`/inbox?salaId=${encodeURIComponent(salaId || '')}`}>Retirar mi enlace</Link>
-                        </Button>
-                    </CardContent>
-                </Card>
-            </div>
-        );
-    }
-    
     return (
         <div className="w-full space-y-6">
              <div className="text-center space-y-2">
@@ -191,7 +183,9 @@ function PollsInboxClient() {
                             poll={poll}
                             voterStatus={voterDoc}
                             voterId={voterId!}
-                            token={token}
+                            salaId={salaId!}
+                            tokenParam={tokenParam}
+                            groupParam={groupParam}
                         />
                     ))}
                 </div>

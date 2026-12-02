@@ -5,18 +5,21 @@ import Link from 'next/link';
 import { Suspense, useEffect, useState } from 'react';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { signInAnonymously } from 'firebase/auth';
-import { AlertCircle, CheckCircle2, Copy, Loader2, MessageCircle, QrCode } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Copy, Loader2, QrCode } from 'lucide-react';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useAuth, useFirestore } from '@/firebase';
-import { generateToken, hashToken, linkKey, readStoredLink, saveStoredLink, clearStoredLink, isPersonalLinkRequired } from '@/lib/personal-link';
+import { generateToken, hashToken, linkKey, linkDocId, readStoredLink, saveStoredLink, clearStoredLink } from '@/lib/personal-link';
 import { useToast } from '@/hooks/use-toast';
+
+type Stored = { voterId: string; token: string };
 
 function VoterInboxLanding() {
     const searchParams = useSearchParams();
     const salaId = searchParams.get('salaId');
+    const grupoId = searchParams.get('grupoId');
     const voterIdParam = searchParams.get('voterId');
     const firestore = useFirestore();
     const auth = useAuth();
@@ -25,25 +28,16 @@ function VoterInboxLanding() {
     const [voterId, setVoterId] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
-    const [stored, setStored] = useState<{ voterId: string; token: string } | null>(null);
-    const [issued, setIssued] = useState<{ voterId: string; token: string } | null>(null);
+    const [stored, setStored] = useState<Stored | null>(null);
+    const [issued, setIssued] = useState<Stored | null>(null);
 
     useEffect(() => {
         if (voterIdParam) setVoterId(voterIdParam);
     }, [voterIdParam]);
 
     useEffect(() => {
-        if (salaId) setStored(readStoredLink(salaId));
-    }, [salaId]);
-
-    // null = consultando; false = la sala no exige enlace personal (modo clásico con N° de registro)
-    const [required, setRequired] = useState<boolean | null>(null);
-    useEffect(() => {
-        if (!firestore || !salaId) return;
-        let cancelled = false;
-        isPersonalLinkRequired(firestore, salaId).then(r => { if (!cancelled) setRequired(r); });
-        return () => { cancelled = true; };
-    }, [firestore, salaId]);
+        if (salaId && grupoId) setStored(readStoredLink(salaId, grupoId));
+    }, [salaId, grupoId]);
 
     if (!salaId) {
         return (
@@ -61,12 +55,8 @@ function VoterInboxLanding() {
         );
     }
 
-    if (required === null) {
-        return <Card className="p-8 text-center">Cargando...</Card>;
-    }
-
-    // Modo clásico: solo N° de registro
-    if (required === false) {
+    // Modo clásico (sin grupo): solo N° de registro. Si la votación exige enlace personal, la bandeja lo pedirá.
+    if (!grupoId) {
         return (
             <Card className="shadow-lg">
                 <CardHeader className="text-center pb-2">
@@ -103,8 +93,9 @@ function VoterInboxLanding() {
         );
     }
 
-    const personalUrl = (v: { voterId: string; token: string }) =>
-        `${window.location.origin}/inbox/polls?salaId=${encodeURIComponent(salaId)}&voterId=${encodeURIComponent(v.voterId)}&t=${v.token}`;
+    // Retiro del enlace personal de ESTE grupo
+    const pollsHref = (v: Stored) =>
+        `/inbox/polls?salaId=${encodeURIComponent(salaId)}&voterId=${encodeURIComponent(v.voterId)}&g=${encodeURIComponent(grupoId)}&t=${v.token}`;
 
     const handleRetire = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -121,13 +112,14 @@ function VoterInboxLanding() {
             const token = generateToken();
             const tokenHash = await hashToken(token);
             // Solo se puede crear si aún no existe: la regla rechaza un segundo retiro.
-            await setDoc(doc(firestore, 'admins', salaId, 'voterLinks', key), {
+            await setDoc(doc(firestore, 'admins', salaId, 'voterLinks', linkDocId(grupoId, reg)), {
                 adminId: salaId,
+                groupId: grupoId,
                 voterId: reg,
                 tokenHash,
                 retiradoAt: serverTimestamp(),
             });
-            saveStoredLink(salaId, reg, token);
+            saveStoredLink(salaId, grupoId, reg, token);
             setStored({ voterId: reg, token });
             setIssued({ voterId: reg, token });
         } catch (err: any) {
@@ -141,19 +133,15 @@ function VoterInboxLanding() {
         }
     };
 
-    const copyLink = async (v: { voterId: string; token: string }) => {
+    const copyLink = async (v: Stored) => {
         try {
-            await navigator.clipboard.writeText(personalUrl(v));
+            await navigator.clipboard.writeText(`${window.location.origin}${pollsHref(v)}`);
             toast({ title: 'Enlace copiado' });
         } catch {
             toast({ variant: 'destructive', title: 'No se pudo copiar' });
         }
     };
 
-    const whatsappHref = (v: { voterId: string; token: string }) =>
-        `https://wa.me/?text=${encodeURIComponent(`Mi enlace personal para votar en E-lector (no lo compartas): ${personalUrl(v)}`)}`;
-
-    // Enlace recién retirado
     if (issued) {
         return (
             <Card className="shadow-lg">
@@ -163,24 +151,16 @@ function VoterInboxLanding() {
                 </CardHeader>
                 <CardContent className="pt-4 space-y-4">
                     <Alert>
-                        <AlertTitle className="text-base">Guárdalo para no perderlo</AlertTitle>
+                        <AlertTitle className="text-base">Este teléfono ya lo recuerda</AlertTitle>
                         <AlertDescription className="text-base leading-snug">
-                            Toca el botón verde: se abre WhatsApp, elige <b>tu propio nombre</b> (o &quot;Tú&quot;) y envíalo.
-                            Así, si se cierra la página, solo abres ese mensaje y tocas el enlace.
+                            Si se cierra la página, vuelve a escanear el código QR y toca &quot;Continuar a mis votaciones&quot;.
                         </AlertDescription>
                     </Alert>
-                    <Button asChild size="lg" className="w-full h-16 text-lg font-bold bg-green-600 hover:bg-green-700 text-white">
-                        <a href={whatsappHref(issued)} target="_blank" rel="noopener noreferrer">
-                            <MessageCircle className="mr-2 h-6 w-6" /> Enviarme el enlace por WhatsApp
-                        </a>
+                    <Button asChild size="lg" className="w-full h-16 text-lg font-bold">
+                        <Link href={pollsHref(issued)}>Entrar a mis votaciones</Link>
                     </Button>
                     <Button type="button" variant="outline" size="lg" className="w-full h-14 text-base" onClick={() => copyLink(issued)}>
                         <Copy className="mr-2 h-5 w-5" /> Copiar enlace
-                    </Button>
-                    <Button asChild size="lg" className="w-full h-14 text-base font-bold">
-                        <Link href={`/inbox/polls?salaId=${encodeURIComponent(salaId)}&voterId=${encodeURIComponent(issued.voterId)}&t=${issued.token}`}>
-                            Entrar a mis votaciones
-                        </Link>
                     </Button>
                     <p className="text-xs text-muted-foreground text-center">Es personal: no se lo envíes a nadie.</p>
                 </CardContent>
@@ -192,26 +172,22 @@ function VoterInboxLanding() {
         <Card className="shadow-lg">
             <CardHeader className="text-center pb-2">
                 <QrCode className="mx-auto h-12 w-12 text-primary mb-2" />
-                <CardTitle className="text-2xl font-headline">Bandeja de Entrada</CardTitle>
+                <CardTitle className="text-2xl font-headline">Retira tu enlace para votar</CardTitle>
             </CardHeader>
             <CardContent className="pt-4 space-y-6">
-                {stored && (
+                {stored ? (
                     <div className="space-y-2">
                         <Button asChild size="lg" className="w-full h-16 text-lg font-bold">
-                            <Link href={`/inbox/polls?salaId=${encodeURIComponent(salaId)}&voterId=${encodeURIComponent(stored.voterId)}&t=${stored.token}`}>
-                                Continuar a mis votaciones
-                            </Link>
+                            <Link href={pollsHref(stored)}>Continuar a mis votaciones</Link>
                         </Button>
                         <p className="text-xs text-center text-muted-foreground">
                             Registro {stored.voterId}.{' '}
-                            <button type="button" className="underline" onClick={() => { clearStoredLink(salaId); setStored(null); }}>
+                            <button type="button" className="underline" onClick={() => { clearStoredLink(salaId, grupoId); setStored(null); }}>
                                 No soy yo
                             </button>
                         </p>
                     </div>
-                )}
-
-                {!stored && (
+                ) : (
                     <form onSubmit={handleRetire} className="space-y-6">
                         <div className="space-y-4">
                             <label className="text-sm font-bold uppercase text-center block leading-tight px-2">
@@ -241,9 +217,7 @@ function VoterInboxLanding() {
                             {busy && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}
                             Obtener mi enlace
                         </button>
-                        <p className="text-xs text-center text-muted-foreground">
-                            El enlace se retira una sola vez y es personal.
-                        </p>
+                        <p className="text-xs text-center text-muted-foreground">El enlace se retira una sola vez y es personal.</p>
                     </form>
                 )}
             </CardContent>

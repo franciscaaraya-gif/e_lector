@@ -48,6 +48,7 @@ import {
 } from "@/components/ui/dialog";
 import { sortPeople, formatFullName } from '@/lib/utils';
 import { OnScreenKeyboard } from '@/components/ui/on-screen-keyboard';
+import { GroupLinksCard } from '@/components/admin/GroupLinksCard';
 
 // Los lectores RFID se comportan como teclado: escriben el código y luego Enter.
 // Se normaliza para tolerar guiones, espacios, mayúsculas y ceros a la izquierda.
@@ -590,6 +591,8 @@ export default function GroupDetailsPage() {
           </Card>
         </div>
       </div>
+
+      <GroupLinksCard groupId={groupId} group={group} />
 
       {kbOpen && (
         <>
