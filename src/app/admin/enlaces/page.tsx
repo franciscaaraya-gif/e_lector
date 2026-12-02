@@ -1,13 +1,13 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { collection, doc, deleteDoc } from 'firebase/firestore';
+import { collection, doc, deleteDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { format } from 'date-fns';
-import { KeyRound, Loader2, RotateCcw, Search } from 'lucide-react';
+import { Copy, KeyRound, Loader2, MessageCircle, RotateCcw, Search } from 'lucide-react';
 
 import { useFirestore, useUser, useCollection, useMemoFirebase } from '@/firebase';
 import { ListaCompletaItem, VoterLink } from '@/lib/types';
-import { linkKey } from '@/lib/personal-link';
+import { linkKey, generateToken, hashToken } from '@/lib/personal-link';
 import { formatFullName, sortPeople } from '@/lib/utils';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -20,6 +20,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 
 const normalizeText = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -32,6 +33,8 @@ export default function EnlacesPage() {
   const [filter, setFilter] = useState<'todos' | 'pendientes' | 'retirados'>('todos');
   const [toRegenerate, setToRegenerate] = useState<{ key: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [generated, setGenerated] = useState<{ name: string; url: string } | null>(null);
+  const [toGenerate, setToGenerate] = useState<{ key: string; reg: string; name: string; hasLink: boolean } | null>(null);
 
   const personalQuery = useMemoFirebase(() => {
     if (!firestore || !user) return null;
@@ -81,6 +84,33 @@ export default function EnlacesPage() {
     } catch {
       toast({ variant: 'destructive', title: 'No se pudo liberar el enlace' });
     } finally { setBusy(false); }
+  };
+
+  // El administrador genera el enlace de otra persona. Se muestra UNA vez: en la base solo queda la huella.
+  const generate = async () => {
+    if (!firestore || !user || !toGenerate) return;
+    setBusy(true);
+    try {
+      const token = generateToken();
+      const tokenHash = await hashToken(token);
+      await setDoc(doc(firestore, 'admins', user.uid, 'voterLinks', toGenerate.key), {
+        adminId: user.uid,
+        voterId: toGenerate.reg,
+        tokenHash,
+        retiradoAt: serverTimestamp(),
+      });
+      const url = `${window.location.origin}/inbox/polls?salaId=${encodeURIComponent(user.uid)}&voterId=${encodeURIComponent(toGenerate.reg)}&t=${token}`;
+      setGenerated({ name: toGenerate.name, url });
+      setToGenerate(null);
+    } catch {
+      toast({ variant: 'destructive', title: 'No se pudo generar el enlace' });
+    } finally { setBusy(false); }
+  };
+
+  const copyGenerated = async () => {
+    if (!generated) return;
+    try { await navigator.clipboard.writeText(generated.url); toast({ title: 'Enlace copiado' }); }
+    catch { toast({ variant: 'destructive', title: 'No se pudo copiar' }); }
   };
 
   const loading = loadingP || loadingL;
@@ -146,11 +176,16 @@ export default function EnlacesPage() {
                       )}
                     </TableCell>
                     <TableCell className="text-right">
-                      {link && (
-                        <Button size="sm" variant="outline" onClick={() => setToRegenerate({ key, name: formatFullName(p.nombres, p.apellidos) })}>
-                          <RotateCcw className="h-3.5 w-3.5 mr-1" /> Liberar
+                      <div className="flex justify-end gap-2">
+                        <Button size="sm" variant={link ? 'ghost' : 'default'} onClick={() => setToGenerate({ key, reg: (p.regGeneral || '').trim(), name: formatFullName(p.nombres, p.apellidos), hasLink: !!link })}>
+                          <KeyRound className="h-3.5 w-3.5 mr-1" /> Generar
                         </Button>
-                      )}
+                        {link && (
+                          <Button size="sm" variant="outline" onClick={() => setToRegenerate({ key, name: formatFullName(p.nombres, p.apellidos) })}>
+                            <RotateCcw className="h-3.5 w-3.5 mr-1" /> Liberar
+                          </Button>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -159,6 +194,45 @@ export default function EnlacesPage() {
           )}
         </CardContent>
       </Card>
+
+      <AlertDialog open={!!toGenerate} onOpenChange={o => { if (!o) setToGenerate(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Generar el enlace de {toGenerate?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {toGenerate?.hasLink
+                ? 'Esta persona ya retiró su enlace: el actual dejará de funcionar y solo servirá el nuevo.'
+                : 'Quedará marcado como retirado y la persona ya no podrá retirarlo sola.'}
+              {' '}El enlace se muestra una sola vez, así que envíaselo enseguida.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={(e) => { e.preventDefault(); generate(); }} disabled={busy}>
+              {busy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />} Generar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog open={!!generated} onOpenChange={o => { if (!o) setGenerated(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Enlace de {generated?.name}</DialogTitle>
+            <DialogDescription>Envíaselo ahora: no se vuelve a mostrar. Si lo pierdes, usa «Generar» otra vez.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Button asChild className="w-full h-12 font-bold bg-green-600 hover:bg-green-700 text-white">
+              <a href={`https://wa.me/?text=${encodeURIComponent(`Tu enlace personal para votar en E-lector (no lo compartas): ${generated?.url ?? ''}`)}`} target="_blank" rel="noopener noreferrer">
+                <MessageCircle className="mr-2 h-5 w-5" /> Enviar por WhatsApp
+              </a>
+            </Button>
+            <Button type="button" variant="outline" className="w-full" onClick={copyGenerated}>
+              <Copy className="mr-2 h-4 w-4" /> Copiar enlace
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={!!toRegenerate} onOpenChange={o => { if (!o) setToRegenerate(null); }}>
         <AlertDialogContent>
