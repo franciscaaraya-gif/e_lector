@@ -8,7 +8,7 @@ import { VotacionesTipoManager } from '@/components/admin/settings/VotacionesTip
 import { CollaboratorsManager } from '@/components/admin/settings/CollaboratorsManager';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, setDoc } from 'firebase/firestore';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
@@ -41,10 +41,12 @@ export default function SettingsPage() {
     if (!adminDocRef) return;
     setSavingLink(true);
     try {
-      await updateDoc(adminDocRef, { requiereEnlacePersonal: value });
+      // merge: funciona aunque el documento de la sala aún no exista
+      await setDoc(adminDocRef, { requiereEnlacePersonal: value }, { merge: true });
       toast({ title: value ? 'Enlace personal activado' : 'Enlace personal desactivado' });
-    } catch {
-      toast({ variant: 'destructive', title: 'No se pudo guardar el cambio' });
+    } catch (err: any) {
+      console.error('No se pudo guardar requiereEnlacePersonal', err);
+      toast({ variant: 'destructive', title: 'No se pudo guardar el cambio', description: `${err?.code || 'error'}: ${err?.message || ''}`.slice(0, 160) });
     } finally { setSavingLink(false); }
   };
 
