@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { collection, query, doc, writeBatch } from 'firebase/firestore';
-import { useFirestore, useUser, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useSalaUser } from '@/components/admin/SalaProvider';
 import { ListaCompletaItem, OrdenLista } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
@@ -14,7 +15,7 @@ import { Button } from '@/components/ui/button';
 
 export function OrdenListaManager() {
   const firestore = useFirestore();
-  const { user } = useUser();
+  const { user } = useSalaUser();
   const { toast } = useToast();
   const [isSaving, setIsSaving] = useState(false);
   const [numericGroupedTipos, setNumericGroupedTipos] = useState<Set<string>>(new Set());

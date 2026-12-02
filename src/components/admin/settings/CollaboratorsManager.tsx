@@ -3,7 +3,8 @@
 
 import { useState } from 'react';
 import { collection, query, getDocs, where, doc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
-import { useFirestore, useUser, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useSalaUser } from '@/components/admin/SalaProvider';
 import { Collaborator } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 
 export function CollaboratorsManager() {
   const firestore = useFirestore();
-  const { user } = useUser();
+  const { user } = useSalaUser();
   const { toast } = useToast();
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);

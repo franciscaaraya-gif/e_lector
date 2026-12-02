@@ -28,6 +28,11 @@ service cloud.firestore {
         allow delete: if isAuthorizedAdmin(resource.data.adminId);
     }
 
+    // Un colaborador puede encontrar las salas a las que fue añadido (consulta por su propio UID).
+    match /{path=**}/collaborators/{collabId} {
+      allow read: if isSignedIn() && resource.data.id == request.auth.uid;
+    }
+
     match /admins/{adminId}/polls/{pollId} {
       allow get: if true; 
       allow list: if true;

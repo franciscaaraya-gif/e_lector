@@ -5,7 +5,8 @@ import { collection, doc, deleteDoc, setDoc, serverTimestamp, query, where } fro
 import { format } from 'date-fns';
 import { Copy, KeyRound, Loader2, MessageCircle, RotateCcw } from 'lucide-react';
 
-import { useFirestore, useUser, useCollection, useDoc, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useDoc, useMemoFirebase } from '@/firebase';
+import { useSalaUser } from '@/components/admin/SalaProvider';
 import { VoterGroup, VoterLink } from '@/lib/types';
 import { linkDocId, generateToken, hashToken } from '@/lib/personal-link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -30,7 +31,7 @@ type EnlaceGrupo = { requiere?: boolean };
  */
 export function GroupLinksCard({ groupId, group }: { groupId: string; group: VoterGroup }) {
   const firestore = useFirestore();
-  const { user } = useUser();
+  const { user } = useSalaUser();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);

@@ -8,7 +8,8 @@ import { es } from 'date-fns/locale';
 import { PlusCircle, Trash2, Eye, Users, Loader2, Copy } from 'lucide-react';
 import { useState } from 'react';
 
-import { useFirestore, useCollection, useUser, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useSalaUser } from '@/components/admin/SalaProvider';
 import { VoterGroup, ListaCompletaItem } from '@/lib/types';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -179,7 +180,7 @@ function GroupsList({ groups, isLoading, onGroupDeleteClick, onGroupDuplicateCli
 
 export default function GroupsPage() {
   const firestore = useFirestore();
-  const { user } = useUser();
+  const { user } = useSalaUser();
   const { toast } = useToast();
   
   const [groupToDelete, setGroupToDelete] = useState<VoterGroup | null>(null);

@@ -1,7 +1,8 @@
 'use client';
 
 import { useParams } from 'next/navigation';
-import { useUser, useDoc, useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { useDoc, useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { useSalaUser } from '@/components/admin/SalaProvider';
 import { doc, collection, updateDoc, writeBatch, getDocs, serverTimestamp, query } from 'firebase/firestore';
 import { Poll, VoterGroup, VoterInfo, VoterStatus, Vote } from '@/lib/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -66,7 +67,7 @@ type MergedVoter = {
 
 function VoterList({ poll, votersStatus, votes }: { poll: Poll, votersStatus: VoterStatus[], votes: Vote[] | null }) {
     const firestore = useFirestore();
-    const { user } = useUser();
+    const { user } = useSalaUser();
     const { toast } = useToast();
     const [searchTerm, setSearchTerm] = useState('');
     
@@ -376,7 +377,7 @@ function VoterList({ poll, votersStatus, votes }: { poll: Poll, votersStatus: Vo
 
 export default function PollDetailsPage() {
   const { pollId } = useParams() as { pollId: string };
-  const { user, isUserLoading } = useUser();
+  const { user, isUserLoading } = useSalaUser();
   const firestore = useFirestore();
   const { toast } = useToast();
   

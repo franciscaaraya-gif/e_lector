@@ -62,7 +62,15 @@ export function AdminLoginForm() {
     try {
       // Usar browserLocalPersistence para que el admin no pierda sesión al refrescar
       await setPersistence(auth, browserLocalPersistence);
-      await signInWithEmailAndPassword(auth, values.email, values.password);
+      const cred = await signInWithEmailAndPassword(auth, values.email, values.password);
+      // Si aún no existe el perfil de administrador (primer ingreso con correo y contraseña), se crea
+      if (firestore && cred.user.email) {
+        const adminRef = doc(firestore, 'admins', cred.user.uid);
+        const adminSnap = await getDoc(adminRef);
+        if (!adminSnap.exists()) {
+          await setDoc(adminRef, { id: cred.user.uid, email: cred.user.email.toLowerCase(), isBombero: true });
+        }
+      }
     } catch (error: any) {
       let description = 'Ocurrió un error inesperado.';
       if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {

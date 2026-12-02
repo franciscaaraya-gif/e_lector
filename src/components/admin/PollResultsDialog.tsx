@@ -8,7 +8,8 @@ import {
   Cell,
   LabelList,
 } from "recharts"
-import { useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
+import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { useSalaUser } from '@/components/admin/SalaProvider';
 import { Poll, Vote, VoterStatus, ListaCompletaItem } from '@/lib/types';
 import { collection } from 'firebase/firestore';
 import {
@@ -64,7 +65,7 @@ interface PollResultsDialogProps {
 
 export function PollResultsDialog({ poll, open, onOpenChange }: PollResultsDialogProps) {
     const firestore = useFirestore();
-    const { user } = useUser();
+    const { user } = useSalaUser();
     // Los porcentajes no siempre convienen: por defecto se ocultan y se muestran con el interruptor.
     // También afecta al PDF que se descarga.
     const [showPercentages, setShowPercentages] = useState(false);

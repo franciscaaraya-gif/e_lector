@@ -7,13 +7,14 @@ import { OrdenListaManager } from '@/components/admin/settings/OrdenListaManager
 import { VotacionesTipoManager } from '@/components/admin/settings/VotacionesTipoManager';
 import { CollaboratorsManager } from '@/components/admin/settings/CollaboratorsManager';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { useSalaUser } from '@/components/admin/SalaProvider';
 import { doc } from 'firebase/firestore';
 import { Admin } from '@/lib/types';
 import SettingsLoading from './loading';
 
 export default function SettingsPage() {
-  const { user, isUserLoading } = useUser();
+  const { user, isUserLoading } = useSalaUser();
   const firestore = useFirestore();
   const [activeTab, setActiveTab] = useState('listas');
 
