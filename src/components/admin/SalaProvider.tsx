@@ -68,12 +68,13 @@ export function SalaProvider({ children }: { children: ReactNode }) {
 export function useSalaUser(): { user: { uid: string } | null; isUserLoading: boolean } {
   const { user: realUser, isUserLoading } = useUser();
   const ctx = useContext(SalaContext);
-  if (!ctx) {
-    return { user: realUser ? { uid: realUser.uid } : null, isUserLoading };
-  }
+  const uid = ctx ? ctx.salaId : (realUser ? realUser.uid : null);
+  // El objeto `user` debe tener identidad estable: las consultas de Firestore lo usan como dependencia
+  // y, si cambiara en cada render, se re-suscribirían sin fin y las pantallas quedarían cargando.
+  const salaUser = useMemo(() => (uid ? { uid } : null), [uid]);
   return {
-    user: ctx.salaId ? { uid: ctx.salaId } : null,
-    isUserLoading: isUserLoading || ctx.isLoading,
+    user: salaUser,
+    isUserLoading: ctx ? isUserLoading || ctx.isLoading : isUserLoading,
   };
 }
 
