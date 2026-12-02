@@ -3,7 +3,7 @@
 import { useState, useMemo, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { collection, writeBatch, query, where, doc, getDocs, updateDoc, deleteField } from 'firebase/firestore';
-import { FileUp, Loader2, Users, CreditCard, Check, Eye, EyeOff, Search, X, Keyboard } from 'lucide-react';
+import { FileUp, Loader2, Users, CreditCard, Check, Eye, EyeOff, Search, X, Keyboard, Download } from 'lucide-react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { useSalaUser } from '@/components/admin/SalaProvider';
 import { Button } from '@/components/ui/button';
@@ -241,6 +241,28 @@ export function VoluntariosManager() {
     reader.readAsArrayBuffer(file);
   };
 
+  // Descarga las tarjetas hoy asignadas, en el mismo formato que acepta «Sube Excel de Tarjetas»
+  const exportRfid = () => {
+    const conTarjeta = sortedPersonal.filter(p => (p.rfid || '').trim() && (p.regGeneral || '').trim());
+    if (conTarjeta.length === 0) {
+      toast({ variant: 'destructive', title: 'No hay tarjetas para exportar' });
+      return;
+    }
+    const rows = conTarjeta.map(p => ({
+      Registro: String(p.regGeneral).trim(),
+      Nombre: formatFullName(p.nombres, p.apellidos),
+      TarjetaID: String(p.rfid).trim(),
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows, { header: ['Registro', 'Nombre', 'TarjetaID'] });
+    // Todo como texto, para que Excel no cambie ceros a la izquierda ni números largos
+    Object.keys(ws).forEach(k => { if (k[0] !== '!' && ws[k] && ws[k].t === 'n') { ws[k].t = 's'; ws[k].v = String(ws[k].v); } });
+    ws['!cols'] = [{ wch: 12 }, { wch: 40 }, { wch: 20 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Tarjetas');
+    XLSX.writeFile(wb, `tarjetas-rfid-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    toast({ title: 'Tarjetas exportadas', description: `${rows.length} tarjetas en el Excel.` });
+  };
+
   const handleFileRfid = (file: File) => {
     if (!file) return;
     const reader = new FileReader();
@@ -343,6 +365,9 @@ export function VoluntariosManager() {
                 <AlertTitle className="text-sm flex items-center gap-2"><CreditCard className="h-4 w-4" /> Vinculación de Tarjetas</AlertTitle>
                 <AlertDescription className="text-xs">Usa este Excel para asignar IDs de tarjetas a registros ya cargados.</AlertDescription>
             </Alert>
+            <Button type="button" variant="outline" className="w-full" onClick={exportRfid}>
+                <Download className="h-4 w-4 mr-2" /> Descargar tarjetas actuales (Excel)
+            </Button>
             <div className="border-2 border-dashed rounded-lg p-6 text-center cursor-pointer" onClick={() => document.getElementById('file-rfid')?.click()}>
                 <CreditCard className="mx-auto h-8 w-8 text-muted-foreground" />
                 <p className="text-xs mt-2">Sube Excel de Tarjetas (Registro, TarjetaID)</p>
