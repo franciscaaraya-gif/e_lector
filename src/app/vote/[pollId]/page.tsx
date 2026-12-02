@@ -25,7 +25,7 @@ import { Form, FormControl, FormField, FormItem, FormMessage } from '@/component
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { cn, exclusiveOptionKind } from '@/lib/utils';
-import { verifyPersonalToken, readStoredLink, isLinkRequiredForGroup } from '@/lib/personal-link';
+import { verifyPersonalToken, readStoredLink, isLinkRequiredForGroup, hashToken, linkDocId } from '@/lib/personal-link';
 
 function VotePageClient() {
     const { pollId } = useParams() as { pollId: string };
@@ -38,6 +38,8 @@ function VotePageClient() {
     const [poll, setPoll] = useState<Poll | null>(null);
     const [voterDocId, setVoterDocId] = useState<string | null>(null);
     const [adminId, setAdminId] = useState<string | null>(null);
+    // Si la votación exige enlace personal: grupo y código verificados al abrir (se vuelven a comprobar al enviar)
+    const [linkCheck, setLinkCheck] = useState<{ groupId: string; token: string } | null>(null);
     const [error, setError] = useState<string>('');
     const [isFetchingData, setIsFetchingData] = useState(true);
 
@@ -89,6 +91,7 @@ function VotePageClient() {
                     }
                     const linkOk = await verifyPersonalToken(firestore, adminId, groupId, voterId!, t);
                     if (!linkOk) throw new Error('Esta votación exige tu enlace personal. Retíralo en la bandeja de entrada o avisa al secretario.');
+                    setLinkCheck({ groupId, token: t! });
                 }
 
                 setPoll(pollData);
@@ -174,7 +177,18 @@ function VotePageClient() {
             // Transacción: se lee el registro del votante y solo si NO ha votado se
             // crea el voto y se marca hasVoted. Si dos envíos llegan a la vez (doble toque,
             // dos pestañas), Firestore reintenta el segundo y este ve hasVoted = true.
+            // Si se exige enlace personal, se vuelve a comprobar AHORA que sigue vigente (por si lo liberaron
+            // mientras esta pantalla estaba abierta).
+            const expectedHash = linkCheck ? await hashToken(linkCheck.token) : null;
+            const linkRef = linkCheck ? doc(firestore, 'admins', adminId, 'voterLinks', linkDocId(linkCheck.groupId, voterId!)) : null;
+
             await runTransaction(firestore, async (tx) => {
+                if (linkRef && expectedHash) {
+                    const linkSnap = await tx.get(linkRef);
+                    if (!linkSnap.exists() || linkSnap.data()?.tokenHash !== expectedHash) {
+                        throw new Error('Tu enlace personal ya no es válido. Retira uno nuevo o avisa al secretario.');
+                    }
+                }
                 const voterSnap = await tx.get(voterRef);
                 if (!voterSnap.exists()) throw new Error('No se encontró tu registro en esta votación.');
                 const v = voterSnap.data() as VoterStatus;
