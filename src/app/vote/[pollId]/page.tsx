@@ -25,7 +25,7 @@ import { Form, FormControl, FormField, FormItem, FormMessage } from '@/component
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { cn, exclusiveOptionKind } from '@/lib/utils';
-import { verifyPersonalToken, readStoredLink } from '@/lib/personal-link';
+import { verifyPersonalToken, readStoredLink, isPersonalLinkRequired } from '@/lib/personal-link';
 
 function VotePageClient() {
     const { pollId } = useParams() as { pollId: string };
@@ -79,7 +79,8 @@ function VotePageClient() {
                     const stored = readStoredLink(adminId);
                     if (stored && stored.voterId === voterId) t = stored.token;
                 }
-                const linkOk = await verifyPersonalToken(firestore, adminId, voterId!, t);
+                const required = await isPersonalLinkRequired(firestore, adminId);
+                const linkOk = !required || await verifyPersonalToken(firestore, adminId, voterId!, t);
                 if (!linkOk) throw new Error('Necesitas tu enlace personal para votar. Retíralo en la bandeja de entrada o avisa al secretario.');
 
                 const pollSnap = await getDoc(doc(firestore, 'admins', adminId, 'polls', pollId));

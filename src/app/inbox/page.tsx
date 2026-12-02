@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useAuth, useFirestore } from '@/firebase';
-import { generateToken, hashToken, linkKey, readStoredLink, saveStoredLink, clearStoredLink } from '@/lib/personal-link';
+import { generateToken, hashToken, linkKey, readStoredLink, saveStoredLink, clearStoredLink, isPersonalLinkRequired } from '@/lib/personal-link';
 import { useToast } from '@/hooks/use-toast';
 
 function VoterInboxLanding() {
@@ -36,6 +36,15 @@ function VoterInboxLanding() {
         if (salaId) setStored(readStoredLink(salaId));
     }, [salaId]);
 
+    // null = consultando; false = la sala no exige enlace personal (modo clásico con N° de registro)
+    const [required, setRequired] = useState<boolean | null>(null);
+    useEffect(() => {
+        if (!firestore || !salaId) return;
+        let cancelled = false;
+        isPersonalLinkRequired(firestore, salaId).then(r => { if (!cancelled) setRequired(r); });
+        return () => { cancelled = true; };
+    }, [firestore, salaId]);
+
     if (!salaId) {
         return (
             <Card className="shadow-lg border-2 border-dashed">
@@ -47,6 +56,48 @@ function VoterInboxLanding() {
                 </CardHeader>
                 <CardContent className="text-center text-sm text-muted-foreground italic">
                     Por favor, utiliza el enlace directo proporcionado por el administrador o escanea el código QR oficial.
+                </CardContent>
+            </Card>
+        );
+    }
+
+    if (required === null) {
+        return <Card className="p-8 text-center">Cargando...</Card>;
+    }
+
+    // Modo clásico: solo N° de registro
+    if (required === false) {
+        return (
+            <Card className="shadow-lg">
+                <CardHeader className="text-center pb-2">
+                    <QrCode className="mx-auto h-12 w-12 text-primary mb-2" />
+                    <CardTitle className="text-2xl font-headline">Bandeja de Entrada</CardTitle>
+                </CardHeader>
+                <CardContent className="pt-4">
+                    <form action="/inbox/polls" method="GET" className="space-y-6">
+                        <input type="hidden" name="salaId" value={salaId} />
+                        <div className="space-y-4">
+                            <label className="text-sm font-bold uppercase text-center block leading-tight px-2">
+                                INGRESE N° DE REGISTRO<br />
+                                <span className="text-[10px] text-muted-foreground font-normal uppercase">
+                                    (SI NO LO CONOCE CONSULTE A LOS OFICIALES O REVISE EN SU PLACA)
+                                </span>
+                            </label>
+                            <input
+                                name="voterId"
+                                value={voterId}
+                                onChange={(e) => setVoterId(e.target.value)}
+                                className="flex h-14 w-full rounded-md border border-input bg-background px-3 py-2 text-xl font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-center shadow-sm"
+                                placeholder="Ej: 12345"
+                                autoFocus
+                                required
+                                autoComplete="off"
+                            />
+                        </div>
+                        <button type="submit" className="w-full bg-primary text-primary-foreground h-14 rounded-md font-bold shadow-md hover:bg-primary/90 transition-colors text-lg">
+                            Ver mis votaciones
+                        </button>
+                    </form>
                 </CardContent>
             </Card>
         );

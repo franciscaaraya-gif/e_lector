@@ -1,5 +1,16 @@
 import { Firestore, doc, getDoc } from 'firebase/firestore';
 
+/** Parámetro de la sala (Configuración): ¿se exige el enlace personal para votar? Por defecto NO. */
+export async function isPersonalLinkRequired(firestore: Firestore, adminId: string): Promise<boolean> {
+  try {
+    const snap = await getDoc(doc(firestore, 'admins', adminId));
+    return snap.exists() && snap.data()?.requiereEnlacePersonal === true;
+  } catch {
+    // Si no se puede leer el parámetro, se exige (lo más seguro)
+    return true;
+  }
+}
+
 /**
  * Enlace personal de votación.
  * Cada voluntario retira UNA vez su enlace (un código aleatorio). En la base de datos solo

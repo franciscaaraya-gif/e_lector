@@ -9,7 +9,7 @@ import Link from 'next/link';
 
 import { useAuth, useFirestore, useUser, useCollection, useMemoFirebase } from '@/firebase';
 import { Poll, VoterStatus } from '@/lib/types';
-import { verifyPersonalToken, readStoredLink } from '@/lib/personal-link';
+import { verifyPersonalToken, readStoredLink, isPersonalLinkRequired } from '@/lib/personal-link';
 
 import { Card, CardHeader, CardTitle, CardDescription, CardFooter, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -19,7 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
 // Solo se muestran votaciones ACTIVAS: el padre ya filtra las pendientes y las cerradas.
-function PollInboxItem({ poll, voterStatus, voterId, token }: { poll: Poll, voterStatus: VoterStatus, voterId: string, token: string }) {
+function PollInboxItem({ poll, voterStatus, voterId, token }: { poll: Poll, voterStatus: VoterStatus, voterId: string, token: string | null }) {
     const isEnabled = voterStatus.enabled !== false;
 
     return (
@@ -46,7 +46,7 @@ function PollInboxItem({ poll, voterStatus, voterId, token }: { poll: Poll, vote
                     <Button variant="ghost" className="w-full" disabled>Gracias por votar</Button>
                 ) : (
                     <Button asChild className="w-full shadow-md">
-                        <Link href={`/vote/${poll.id}?voterId=${encodeURIComponent(voterId)}&t=${token}`}>
+                        <Link href={`/vote/${poll.id}?voterId=${encodeURIComponent(voterId)}${token ? `&t=${token}` : ''}`}>
                             Ir a Votar Ahora
                         </Link>
                     </Button>
@@ -87,7 +87,9 @@ function PollsInboxClient() {
             if (stored && stored.voterId === voterId) { t = stored.token; setToken(t); }
         }
         setLinkOk(null);
-        verifyPersonalToken(firestore, salaId, voterId, t)
+        // Si la sala no exige enlace personal (Configuración), basta el N° de registro.
+        isPersonalLinkRequired(firestore, salaId)
+            .then(required => required ? verifyPersonalToken(firestore, salaId, voterId, t) : true)
             .then(ok => { if (!cancelled) setLinkOk(ok); })
             .catch(() => { if (!cancelled) setLinkOk(false); });
         return () => { cancelled = true; };
@@ -189,7 +191,7 @@ function PollsInboxClient() {
                             poll={poll}
                             voterStatus={voterDoc}
                             voterId={voterId!}
-                            token={token!}
+                            token={token}
                         />
                     ))}
                 </div>
