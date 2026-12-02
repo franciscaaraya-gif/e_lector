@@ -29,8 +29,6 @@ export type Admin = {
   id: string;
   email: string;
   isBombero?: boolean;
-  /** Si es true, los votantes necesitan su enlace personal para votar. Por defecto false. */
-  requiereEnlacePersonal?: boolean;
 };
 
 export type VoterInfo = {
@@ -129,6 +127,7 @@ export type VoterLink = {
   id: string;
   adminId: string;
   voterId: string;
+  groupId: string;
   tokenHash: string;
   retiradoAt?: Timestamp;
 };

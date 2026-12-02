@@ -14,8 +14,9 @@ function VoteSuccessClient() {
   const voterId = searchParams.get('voterId');
   const salaId = searchParams.get('salaId');
   const token = searchParams.get('t');
+  const groupId = searchParams.get('g');
 
-  const inboxHref = (voterId && salaId) ? `/inbox/polls?salaId=${salaId}&voterId=${encodeURIComponent(voterId)}${token ? `&t=${token}` : ''}` : '/inbox';
+  const inboxHref = (voterId && salaId) ? `/inbox/polls?salaId=${salaId}&voterId=${encodeURIComponent(voterId)}${token ? `&t=${token}` : ''}${groupId ? `&g=${groupId}` : ''}` : '/inbox';
 
   return (
     <div className="w-full max-w-md text-center">

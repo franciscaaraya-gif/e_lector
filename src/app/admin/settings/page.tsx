@@ -8,10 +8,7 @@ import { VotacionesTipoManager } from '@/components/admin/settings/VotacionesTip
 import { CollaboratorsManager } from '@/components/admin/settings/CollaboratorsManager';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
-import { doc, setDoc } from 'firebase/firestore';
-import { Switch } from '@/components/ui/switch';
-import { Label } from '@/components/ui/label';
-import { useToast } from '@/hooks/use-toast';
+import { doc } from 'firebase/firestore';
 import { Admin } from '@/lib/types';
 import SettingsLoading from './loading';
 
@@ -19,8 +16,6 @@ export default function SettingsPage() {
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
   const [activeTab, setActiveTab] = useState('listas');
-  const { toast } = useToast();
-  const [savingLink, setSavingLink] = useState(false);
 
   const adminDocRef = useMemoFirebase(() => {
     if (!user || !firestore) return null;
@@ -36,20 +31,6 @@ export default function SettingsPage() {
     return <SettingsLoading />;
   }
 
-  const requiereEnlace = admin?.requiereEnlacePersonal === true;
-  const toggleEnlace = async (value: boolean) => {
-    if (!adminDocRef) return;
-    setSavingLink(true);
-    try {
-      // merge: funciona aunque el documento de la sala aún no exista
-      await setDoc(adminDocRef, { requiereEnlacePersonal: value }, { merge: true });
-      toast({ title: value ? 'Enlace personal activado' : 'Enlace personal desactivado' });
-    } catch (err: any) {
-      console.error('No se pudo guardar requiereEnlacePersonal', err);
-      toast({ variant: 'destructive', title: 'No se pudo guardar el cambio', description: `${err?.code || 'error'}: ${err?.message || ''}`.slice(0, 160) });
-    } finally { setSavingLink(false); }
-  };
-
   return (
     <div className="space-y-6">
       <CardHeader className="p-0">
@@ -57,19 +38,6 @@ export default function SettingsPage() {
         <CardDescription>Administra la sala, el personal y los colaboradores.</CardDescription>
       </CardHeader>
       
-      <Card>
-        <CardContent className="p-4 flex items-center justify-between gap-4">
-          <div className="space-y-1">
-            <Label htmlFor="enlace-personal" className="text-base font-semibold">Exigir enlace personal para votar</Label>
-            <p className="text-sm text-muted-foreground">
-              Activado: cada voluntario retira su enlace una sola vez y solo con él puede votar.
-              Desactivado: se vota con el N° de registro, como antes. Puedes cambiarlo cuando quieras.
-            </p>
-          </div>
-          <Switch id="enlace-personal" checked={requiereEnlace} disabled={savingLink} onCheckedChange={toggleEnlace} />
-        </CardContent>
-      </Card>
-
       <Tabs defaultValue="listas" onValueChange={setActiveTab}>
         <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="listas">Personal</TabsTrigger>

@@ -25,7 +25,7 @@ import { Form, FormControl, FormField, FormItem, FormMessage } from '@/component
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { cn, exclusiveOptionKind } from '@/lib/utils';
-import { verifyPersonalToken, readStoredLink, isPersonalLinkRequired } from '@/lib/personal-link';
+import { verifyPersonalToken, readStoredLink, isLinkRequiredForGroup } from '@/lib/personal-link';
 
 function VotePageClient() {
     const { pollId } = useParams() as { pollId: string };
@@ -73,22 +73,24 @@ function VotePageClient() {
                 const adminId = (lookupSnap.data() as PollLookup).adminId;
                 setAdminId(adminId);
 
-                // Enlace personal: sin él (o con uno ajeno) no se puede votar
-                let t = tokenParam;
-                if (!t) {
-                    const stored = readStoredLink(adminId);
-                    if (stored && stored.voterId === voterId) t = stored.token;
-                }
-                const required = await isPersonalLinkRequired(firestore, adminId);
-                const linkOk = !required || await verifyPersonalToken(firestore, adminId, voterId!, t);
-                if (!linkOk) throw new Error('Necesitas tu enlace personal para votar. Retíralo en la bandeja de entrada o avisa al secretario.');
-
                 const pollSnap = await getDoc(doc(firestore, 'admins', adminId, 'polls', pollId));
                 if (!pollSnap.exists()) throw new Error('Votación no encontrada o inválida.');
                 
                 const pollData = { id: pollSnap.id, ...pollSnap.data() } as Poll;
                 if (pollData.status !== 'active') throw new Error('Esta votación no se encuentra activa en este momento.');
                 
+                // Enlace personal: si el grupo de la votación lo exige, sin él (o con uno ajeno) no se puede votar
+                const groupId = pollData.groupId;
+                if (groupId && await isLinkRequiredForGroup(firestore, adminId, groupId)) {
+                    let t = tokenParam;
+                    if (!t) {
+                        const stored = readStoredLink(adminId, groupId);
+                        if (stored && stored.voterId === voterId) t = stored.token;
+                    }
+                    const linkOk = await verifyPersonalToken(firestore, adminId, groupId, voterId!, t);
+                    if (!linkOk) throw new Error('Esta votación exige tu enlace personal. Retíralo en la bandeja de entrada o avisa al secretario.');
+                }
+
                 setPoll(pollData);
 
                 const votersRef = collection(firestore, 'admins', adminId, 'polls', pollId, 'voters');
@@ -188,7 +190,7 @@ function VotePageClient() {
                 tx.update(voterRef, { hasVoted: true });
             });
 
-            router.push(`/vote/success?voterId=${encodeURIComponent(voterId!)}&salaId=${adminId}${tokenParam ? `&t=${tokenParam}` : ''}`);
+            router.push(`/vote/success?voterId=${encodeURIComponent(voterId!)}&salaId=${adminId}${tokenParam ? `&t=${tokenParam}` : ''}${poll.groupId ? `&g=${poll.groupId}` : ''}`);
 
         } catch (err: any) {
             toast({ variant: 'destructive', title: 'Error al emitir el voto', description: err.message });

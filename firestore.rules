@@ -77,11 +77,18 @@ service cloud.firestore {
       match /voterLinks/{linkId} {
         allow read: if true;
         allow create: if isSignedIn() &&
-          request.resource.data.keys().hasOnly(['adminId', 'voterId', 'tokenHash', 'retiradoAt']) &&
+          request.resource.data.keys().hasOnly(['adminId', 'groupId', 'voterId', 'tokenHash', 'retiradoAt']) &&
           request.resource.data.adminId == adminId &&
+          linkId.split('_')[0] == request.resource.data.groupId &&
           request.resource.data.tokenHash is string &&
           request.resource.data.tokenHash.size() == 64;
         allow update, delete: if isAuthorizedAdmin(adminId);
+      }
+
+      // Por grupo: ¿exige enlace personal? (lo leen los votantes, lo cambia el administrador)
+      match /enlaceGrupos/{grupoId} {
+        allow read: if true;
+        allow write: if isAuthorizedAdmin(adminId);
       }
 
       match /groups/{groupId} {
